@@ -1,0 +1,117 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User profile and learning preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "targetLanguage": { "type": "string" },
+        "nativeLanguage": { "type": "string" },
+        "level": { "type": "string", "enum": ["beginner", "intermediate", "advanced"] },
+        "xp": { "type": "integer" },
+        "streak": { "type": "integer" },
+        "lastActive": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "targetLanguage", "level"]
+    },
+    "Conversation": {
+      "title": "Conversation Session",
+      "description": "A chat session between the user and the AI partner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "topic": { "type": "string" },
+        "language": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastMessage": { "type": "string" }
+      },
+      "required": ["userId", "language", "difficulty", "createdAt"]
+    },
+    "Message": {
+      "title": "Chat Message",
+      "description": "An individual message in a conversation.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "sender": { "type": "string", "enum": ["user", "ai"] },
+        "text": { "type": "string" },
+        "translation": { "type": "string" },
+        "correction": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "sender", "text", "createdAt"]
+    },
+    "Vocabulary": {
+      "title": "Vocabulary Item",
+      "description": "A word or phrase saved by the user for study.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "word": { "type": "string" },
+        "meaning": { "type": "string" },
+        "example": { "type": "string" },
+        "language": { "type": "string" },
+        "nextReview": { "type": "string", "format": "date-time" },
+        "box": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "word", "meaning", "language", "nextReview", "box", "createdAt"]
+    },
+    "Lesson": {
+      "title": "Structured Lesson",
+      "description": "Metadata for a language lesson.",
+      "type": "object",
+      "properties": {
+        "language": { "type": "string" },
+        "level": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "type": { "type": "string" },
+        "order": { "type": "integer" }
+      },
+      "required": ["language", "level", "title", "order"]
+    },
+    "UserLessonProgress": {
+      "title": "User Lesson Progress",
+      "description": "Tracks user completion of lessons.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "lessonId": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "lessonId", "completed"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles restricted to owners."
+    },
+    "/conversations/{conversationId}": {
+      "schema": "Conversation",
+      "description": "Conversations belonging to a specific user."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Messages within a conversation."
+    },
+    "/vocabulary/{vocalId}": {
+      "schema": "Vocabulary",
+      "description": "Vocabulary items for a user."
+    },
+    "/lessons/{lessonId}": {
+      "schema": "Lesson",
+      "description": "Static lesson content accessible to all."
+    },
+    "/users/{userId}/progress/{progressId}": {
+      "schema": "UserLessonProgress",
+      "description": "Progress of a user through lessons."
+    }
+  }
+}

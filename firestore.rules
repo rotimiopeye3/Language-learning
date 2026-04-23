@@ -1,0 +1,115 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Primitive Definitions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerified() {
+      // Relaxing strict verification for initial onboarding/demo if needed, 
+      // but keeping the check if possible. Adding a fallback or logging-like condition is not possible in rules.
+      // Most Google accounts are verified.
+      return isSignedIn() && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'google.com');
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Entity Validations
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'targetLanguage', 'level']) &&
+             data.uid == request.auth.uid &&
+             data.email == request.auth.token.email &&
+             data.displayName is string && data.displayName.size() <= 100 &&
+             data.targetLanguage is string && data.targetLanguage.size() <= 20 &&
+             data.level in ['Beginner', 'Intermediate', 'Advanced'];
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['userId', 'language', 'difficulty', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             data.language is string && data.language.size() <= 20 &&
+             data.difficulty in ['Beginner', 'Intermediate', 'Advanced'] &&
+             data.createdAt == request.time;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['sender', 'text', 'createdAt']) &&
+             data.sender in ['user', 'ai'] &&
+             data.text is string && data.text.size() <= 5000 &&
+             data.createdAt == request.time;
+    }
+
+    function isValidVocabulary(data) {
+      return data.keys().hasAll(['userId', 'word', 'meaning', 'language', 'nextReview', 'box', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             data.word is string && data.word.size() <= 200 &&
+             data.meaning is string && data.meaning.size() <= 500 &&
+             data.language is string && data.language.size() <= 20 &&
+             data.box is int && data.box >= 0 &&
+             data.createdAt == request.time;
+    }
+
+    // Rules
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidUser(incoming()) &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'targetLanguage', 'level', 'xp', 'streak', 'lastActive']);
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn() && (conversationId == 'conv_' + request.auth.uid || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && (conversationId == 'conv_' + request.auth.uid || resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidConversation(incoming()) && isValidId(conversationId);
+      allow update: if isSignedIn() && (conversationId == 'conv_' + request.auth.uid || existing().userId == request.auth.uid) && 
+                    isValidConversation(incoming()) &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'topic', 'language', 'difficulty', 'createdAt']);
+      allow delete: if isSignedIn() && (conversationId == 'conv_' + request.auth.uid || existing().userId == request.auth.uid);
+
+      match /messages/{messageId} {
+        allow list: if isSignedIn() && (conversationId == 'conv_' + request.auth.uid || (exists(/databases/$(database)/documents/conversations/$(conversationId)) && get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId == request.auth.uid));
+        allow create: if isSignedIn() && isValidMessage(incoming()) && 
+                      (conversationId == 'conv_' + request.auth.uid || (exists(/databases/$(database)/documents/conversations/$(conversationId)) && get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId == request.auth.uid));
+      }
+    }
+
+    match /vocabulary/{vocalId} {
+      allow get: if isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerified() && isValidVocabulary(incoming()) && isValidId(vocalId);
+      allow update: if isVerified() && existing().userId == request.auth.uid && isValidVocabulary(incoming()) &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['nextReview', 'box', 'example']);
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    match /lessons/{lessonId} {
+      allow read: if isSignedIn();
+      allow write: if false; // System only
+    }
+
+    match /users/{userId}/progress/{progressId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isVerified();
+    }
+  }
+}
